@@ -1,0 +1,249 @@
+"""
+Advanced Memory Management Techniques
+
+This demonstrates different memory strategies:
+- ConversationBufferMemory: Stores all messages
+- ConversationBufferWindowMemory: Stores last K messages
+- ConversationSummaryMemory: Summarizes old messages
+- ConversationSummaryBufferMemory: Hybrid approach
+"""
+
+import os
+from dotenv import load_dotenv
+from langchain_ollama import ChatOllama
+from langchain.memory import (
+    ConversationBufferMemory,
+    ConversationBufferWindowMemory,
+    ConversationSummaryMemory,
+    ConversationSummaryBufferMemory
+)
+from langchain.chains import ConversationChain
+from langchain.prompts import PromptTemplate
+
+# Load environment variables
+load_dotenv()
+
+
+def demo_buffer_memory():
+    """Demo 1: ConversationBufferMemory - Stores all messages"""
+    print("\n" + "="*80)
+    print("DEMO 1: ConversationBufferMemory")
+    print("="*80)
+    print("Stores ALL conversation history")
+    print()
+    
+    llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        temperature=0.7
+    )
+    
+    memory = ConversationBufferMemory()
+    conversation = ConversationChain(llm=llm, memory=memory, verbose=False)
+    
+    # Have a conversation
+    messages = [
+        "Hi! My name is Alice.",
+        "What's the capital of France?",
+        "Do you remember my name?"
+    ]
+    
+    for msg in messages:
+        print(f"User: {msg}")
+        response = conversation.predict(input=msg)
+        print(f"AI: {response}\n")
+    
+    print("Memory contents:")
+    print(memory.load_memory_variables({}))
+    print()
+
+
+def demo_window_memory():
+    """Demo 2: ConversationBufferWindowMemory - Stores last K messages"""
+    print("\n" + "="*80)
+    print("DEMO 2: ConversationBufferWindowMemory")
+    print("="*80)
+    print("Stores only the last K interactions (k=2 in this case)")
+    print()
+    
+    llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        temperature=0.7
+    )
+    
+    # Only keep last 2 interactions
+    memory = ConversationBufferWindowMemory(k=2)
+    conversation = ConversationChain(llm=llm, memory=memory, verbose=False)
+    
+    messages = [
+        "Hi! My name is Bob.",
+        "I live in New York.",
+        "I like pizza.",
+        "What's my name?",  # Should NOT remember (too old)
+        "Where do I live?",  # Should NOT remember (too old)
+        "What do I like?"   # Should remember (recent)
+    ]
+    
+    for i, msg in enumerate(messages, 1):
+        print(f"Message {i}: {msg}")
+        response = conversation.predict(input=msg)
+        print(f"AI: {response}\n")
+    
+    print("Memory contents (only last 2 interactions):")
+    print(memory.load_memory_variables({}))
+    print()
+
+
+def demo_summary_memory():
+    """Demo 3: ConversationSummaryMemory - Summarizes old messages"""
+    print("\n" + "="*80)
+    print("DEMO 3: ConversationSummaryMemory")
+    print("="*80)
+    print("Creates a running summary of the conversation")
+    print()
+    
+    llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        temperature=0.7
+    )
+    
+    memory = ConversationSummaryMemory(llm=llm)
+    conversation = ConversationChain(llm=llm, memory=memory, verbose=False)
+    
+    messages = [
+        "Hi! My name is Carol and I'm a software engineer.",
+        "I've been working with Python for 5 years.",
+        "I'm interested in machine learning and AI.",
+        "Can you summarize what you know about me?"
+    ]
+    
+    for msg in messages:
+        print(f"User: {msg}")
+        response = conversation.predict(input=msg)
+        print(f"AI: {response}\n")
+    
+    print("Memory summary:")
+    print(memory.load_memory_variables({}))
+    print()
+
+
+def demo_summary_buffer_memory():
+    """Demo 4: ConversationSummaryBufferMemory - Hybrid approach"""
+    print("\n" + "="*80)
+    print("DEMO 4: ConversationSummaryBufferMemory")
+    print("="*80)
+    print("Keeps recent messages + summary of older ones")
+    print()
+    
+    llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        temperature=0.7
+    )
+    
+    # Summarize when token count exceeds max_token_limit
+    memory = ConversationSummaryBufferMemory(llm=llm, max_token_limit=100)
+    conversation = ConversationChain(llm=llm, memory=memory, verbose=False)
+    
+    messages = [
+        "Hello! I'm David, a data scientist.",
+        "I work at a tech company in San Francisco.",
+        "I specialize in natural language processing.",
+        "I also enjoy hiking on weekends.",
+        "What do you know about my profession?"
+    ]
+    
+    for msg in messages:
+        print(f"User: {msg}")
+        response = conversation.predict(input=msg)
+        print(f"AI: {response}\n")
+    
+    print("Memory (summary + recent messages):")
+    print(memory.load_memory_variables({}))
+    print()
+
+
+def demo_custom_memory_key():
+    """Demo 5: Custom Memory Keys"""
+    print("\n" + "="*80)
+    print("DEMO 5: Custom Memory with Specific Keys")
+    print("="*80)
+    print("Store specific information with custom keys")
+    print()
+    
+    llm = ChatOllama(
+        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        temperature=0.7
+    )
+    
+    memory = ConversationBufferMemory(
+        memory_key="chat_history",
+        input_key="user_input",
+        output_key="ai_response"
+    )
+    
+    # Manually add to memory
+    memory.save_context(
+        {"user_input": "What's 2+2?"},
+        {"ai_response": "2+2 equals 4"}
+    )
+    memory.save_context(
+        {"user_input": "What's the capital of Japan?"},
+        {"ai_response": "The capital of Japan is Tokyo"}
+    )
+    
+    print("Stored memory:")
+    print(memory.load_memory_variables({}))
+    print()
+
+
+def main():
+    """Run all memory demos"""
+    print("="*80)
+    print("ADVANCED MEMORY MANAGEMENT TECHNIQUES")
+    print("="*80)
+    print("\nDemonstrating different memory strategies for agents")
+    
+    demo_buffer_memory()
+    demo_window_memory()
+    demo_summary_memory()
+    demo_summary_buffer_memory()
+    demo_custom_memory_key()
+    
+    print("\n" + "="*80)
+    print("MEMORY COMPARISON SUMMARY")
+    print("="*80)
+    print("""
+1. ConversationBufferMemory
+   - Stores: ALL messages
+   - Pros: Complete history
+   - Cons: Can get very long (expensive)
+   - Use when: Short conversations, need full context
+
+2. ConversationBufferWindowMemory
+   - Stores: Last K interactions
+   - Pros: Fixed size, predictable cost
+   - Cons: Loses older context
+   - Use when: Want to limit context size
+
+3. ConversationSummaryMemory
+   - Stores: Running summary
+   - Pros: Compact, maintains key info
+   - Cons: May lose details
+   - Use when: Long conversations, need key points
+
+4. ConversationSummaryBufferMemory
+   - Stores: Recent messages + summary of older ones
+   - Pros: Best of both worlds
+   - Cons: More complex
+   - Use when: Production apps, long conversations
+    """)
+    print("="*80)
+
+
+if __name__ == "__main__":
+    main()
+
