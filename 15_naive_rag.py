@@ -12,11 +12,11 @@ Target Learning: Understand basic RAG workflow
 
 import os
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.vectorstores import Chroma
-from langchain.schema import Document
+from langchain_core.documents import Document
 from langchain.chains import RetrievalQA
+from gemini_helpers import get_gemini_llm, get_gemini_embeddings
 
 load_dotenv()
 
@@ -55,16 +55,16 @@ DOCUMENTS = [
 
 def create_naive_rag():
     """Create a naive RAG system"""
-    
-    print("="*80)
+
+    print("=" * 80)
     print("NAIVE RAG IMPLEMENTATION")
-    print("="*80)
-    
+    print("=" * 80)
+
     # Step 1: Load and prepare documents
     print("\n📚 Step 1: Loading documents...")
     documents = [Document(page_content=doc.strip()) for doc in DOCUMENTS]
     print(f"   Loaded {len(documents)} documents")
-    
+
     # Step 2: Split documents
     print("\n✂️  Step 2: Splitting documents...")
     text_splitter = RecursiveCharacterTextSplitter(
@@ -74,38 +74,29 @@ def create_naive_rag():
     )
     splits = text_splitter.split_documents(documents)
     print(f"   Created {len(splits)} chunks")
-    
+
     # Step 3: Create embeddings and vector store
     print("\n🔢 Step 3: Creating embeddings...")
-    embeddings = OllamaEmbeddings(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    
+    embeddings = get_gemini_embeddings()
+
     vectorstore = Chroma.from_documents(
-        documents=splits,
-        embedding=embeddings,
-        collection_name="naive_rag"
+        documents=splits, embedding=embeddings, collection_name="naive_rag"
     )
     print("   ✓ Vector store created")
-    
+
     # Step 4: Create retriever
     print("\n🔍 Step 4: Creating retriever...")
     retriever = vectorstore.as_retriever(
         search_type="similarity",
-        search_kwargs={"k": 3}  # Retrieve top 3 most similar chunks
+        search_kwargs={"k": 3},  # Retrieve top 3 most similar chunks
     )
     print("   ✓ Retriever ready")
-    
+
     # Step 5: Create LLM
     print("\n🤖 Step 5: Initializing LLM...")
-    llm = ChatOllama(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-        temperature=0.3
-    )
+    llm = get_gemini_llm(temperature=0.3, model="gemini-pro")
     print("   ✓ LLM ready")
-    
+
     # Step 6: Create RAG chain
     print("\n⛓️  Step 6: Creating RAG chain...")
     qa_chain = RetrievalQA.from_chain_type(
@@ -113,57 +104,57 @@ def create_naive_rag():
         chain_type="stuff",  # Simple: stuff all retrieved docs into prompt
         retriever=retriever,
         return_source_documents=True,
-        verbose=False
+        verbose=False,
     )
     print("   ✓ RAG chain ready")
-    
+
     return qa_chain, vectorstore
 
 
 def test_naive_rag(qa_chain):
     """Test the naive RAG system"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("TESTING NAIVE RAG")
-    print("="*80)
-    
+    print("=" * 80)
+
     queries = [
         "What is Python?",
         "How does RAG work?",
         "What are vector databases used for?",
         "Tell me about machine learning algorithms",
-        "What is LangChain?"
+        "What is LangChain?",
     ]
-    
+
     for i, query in enumerate(queries, 1):
-        print(f"\n{'─'*80}")
+        print(f"\n{'─' * 80}")
         print(f"Query {i}: {query}")
-        print("─"*80)
-        
+        print("─" * 80)
+
         result = qa_chain.invoke({"query": query})
-        
+
         print(f"\n💡 Answer:\n{result['result']}")
-        
+
         print(f"\n📄 Sources ({len(result['source_documents'])}):")
-        for j, doc in enumerate(result['source_documents'], 1):
-            preview = doc.page_content[:100].replace('\n', ' ')
+        for j, doc in enumerate(result["source_documents"], 1):
+            preview = doc.page_content[:100].replace("\n", " ")
             print(f"   {j}. {preview}...")
         print()
 
 
 def analyze_retrieval(vectorstore, query):
     """Analyze what gets retrieved"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("RETRIEVAL ANALYSIS")
-    print("="*80)
-    
+    print("=" * 80)
+
     print(f"\nQuery: {query}")
     print("\nRetrieved Documents with Scores:")
-    
+
     # Get documents with similarity scores
     docs_with_scores = vectorstore.similarity_search_with_score(query, k=5)
-    
+
     for i, (doc, score) in enumerate(docs_with_scores, 1):
         print(f"\n{i}. Similarity Score: {score:.4f}")
         print(f"   Content: {doc.page_content[:150]}...")
@@ -171,19 +162,19 @@ def analyze_retrieval(vectorstore, query):
 
 def main():
     """Main function"""
-    
+
     # Create RAG system
     qa_chain, vectorstore = create_naive_rag()
-    
+
     # Test it
     test_naive_rag(qa_chain)
-    
+
     # Analyze retrieval
     analyze_retrieval(vectorstore, "What is machine learning?")
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("NAIVE RAG SUMMARY")
-    print("="*80)
+    print("=" * 80)
     print("""
 Naive RAG Process:
 1. Load documents
@@ -210,9 +201,8 @@ Limitations:
 
 Next: See advanced RAG examples for improvements!
     """)
-    print("="*80)
+    print("=" * 80)
 
 
 if __name__ == "__main__":
     main()
-

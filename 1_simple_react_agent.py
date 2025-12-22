@@ -9,9 +9,9 @@ This demonstrates a basic agent that can:
 
 import os
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama
 from langchain_core.tools import tool
 from langchain.agents import create_agent
+from gemini_helpers import get_gemini_llm
 
 # Load environment variables
 load_dotenv()
@@ -21,6 +21,7 @@ load_dotenv()
 @tool
 def calculator(expression: str) -> str:
     """Evaluates a mathematical expression"""
+    print("---Calculator Tool Called-----")
     try:
         result = eval(expression)
         return f"The result is: {result}"
@@ -31,6 +32,7 @@ def calculator(expression: str) -> str:
 @tool
 def get_word_count(text: str) -> str:
     """Counts the number of words in a text"""
+    print("---Word Count Tool Called-----")
     word_count = len(text.split())
     return f"The text contains {word_count} words"
 
@@ -38,6 +40,7 @@ def get_word_count(text: str) -> str:
 @tool
 def reverse_text(text: str) -> str:
     """Reverses the input text"""
+    print("---String Reverse Tool Called-----")
     return text[::-1]
 
 
@@ -47,42 +50,41 @@ tools = [calculator, get_word_count, reverse_text]
 
 def main():
     """Run the ReAct agent"""
-    
-    # Initialize the LLM (using Ollama with local model)
-    llm = ChatOllama(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-        temperature=0
-    )
-    
+
+    # Initialize the LLM (using Gemini API)
+    llm = get_gemini_llm(temperature=0, model="gemini-2.5-flash")
+
     # Create the ReAct agent using modern LangChain
     # Note: create_agent handles prompts internally
     agent_executor = create_agent(llm, tools)
-    
+
     # Example queries
     queries = [
         "What is 25 * 4 + 10?",
-        "How many words are in this sentence: 'LangChain makes building AI agents easy'?",
+        (
+            "How many words are in this sentence: "
+            "'LangChain makes building AI agents easy'?"
+        ),
         "Can you reverse the text 'Hello World'?",
-        "What is 100 divided by 5, and then reverse that number as text?"
+        ("What is 100 divided by 5, and then reverse that number as text?"),
     ]
-    
+
     print("=" * 80)
     print("ReAct Agent Demo")
     print("=" * 80)
-    
+
     for query in queries:
         print(f"\n{'=' * 80}")
         print(f"Query: {query}")
         print(f"{'=' * 80}\n")
-        
+
         # Invoke the agent
         result = agent_executor.invoke({"messages": [("user", query)]})
-        
+
         # Extract the final answer from messages
         messages = result.get("messages", [])
         answer = messages[-1].content if messages else "No answer generated"
-        
+
         print(f"{'─' * 80}")
         print(f"Final Answer: {answer}")
         print(f"{'─' * 80}\n")

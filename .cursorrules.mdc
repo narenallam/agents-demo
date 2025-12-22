@@ -1,0 +1,566 @@
+# Enterprise-Grade Python 3.11 + LangChain 1.0 + LangGraph 1.0 Rules
+
+## Project Overview
+This is an enterprise-grade LangChain and LangGraph agents demonstration project.
+All code follows modern standards, is production-ready, and fully compliant with LangChain 1.0 and LangGraph 1.0.
+
+## Technology Stack
+- **Python**: 3.11+ (type hints, modern syntax)
+- **LangChain**: 1.0+ (latest stable)
+- **LangGraph**: 1.0+ (latest stable)
+- **LangChain-Ollama**: Latest
+- **Pydantic**: v2+
+- **Code Quality**: Flake8, Black, Pyright
+- **Dependencies**: Motor/MongoDB, FastAPI (for APIs)
+
+## Prohibited Actions & Deprecated Patterns
+
+### ❌ NEVER Use These Deprecated Patterns
+```python
+# Agent Creation - DEPRECATED
+from langchain.agents import AgentExecutor, create_react_agent
+agent = create_react_agent(llm, tools, prompt)
+executor = AgentExecutor(agent=agent, tools=tools)
+
+# Prompts - DEPRECATED
+from langchain.prompts import ChatPromptTemplate  # WRONG
+from langchain.schema import AgentAction  # WRONG
+from langchain.memory import ConversationBufferMemory  # WRONG
+from langchain.prompts.example_selector import *  # WRONG
+
+# Direct MongoDB access outside Motor
+# Runtime .env file modifications
+```
+
+### ✅ ALWAYS Use These Modern Patterns
+```python
+# Agent Creation - LangChain 1.0
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import MemorySaver
+
+agent = create_agent(
+    llm,
+    tools,
+    checkpointer=memory,
+    system_prompt="System prompt here"
+)
+
+# Prompts - LangChain 1.0
+from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
+from langchain_core.agents import AgentAction, AgentFinish
+from langchain_core.example_selectors import LengthBasedExampleSelector
+
+# Memory - LangGraph 1.0
+from langgraph.checkpoint.memory import MemorySaver
+```
+
+## Code Quality Standards
+
+### Python Style (PEP 8 + Black)
+- **Line Length**: Maximum 79 characters (Flake8 E501)
+- **Formatter**: Black (line length 79)
+- **Linter**: Flake8 (all rules enabled)
+- **Type Checker**: Pyright
+- **Indentation**: 4 spaces (no tabs)
+- **Trailing Whitespace**: None allowed
+- **Blank Lines**: No whitespace on blank lines
+- **Imports**: Organized (stdlib, third-party, local)
+
+### Type Safety
+- **Type Hints**: Required for all function parameters and returns
+- **Complex Variables**: Type annotations required (e.g., `agent_scratchpad: list`)
+- **TypedDict**: Use for LangGraph state definitions
+- **Annotated**: Use with reducers for list fields in state
+
+### Variable Naming
+- **No Shadowing**: Never reuse imported names (e.g., `tool` → `tool_obj`)
+- **Descriptive Names**: Clear, self-documenting variable names
+- **Constants**: UPPER_SNAKE_CASE
+- **Classes**: PascalCase
+- **Functions/Variables**: snake_case
+
+## LangChain 1.0 Standards
+
+### Agent Creation Pattern
+```python
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import MemorySaver
+
+# Basic agent
+agent = create_agent(
+    llm,
+    tools,
+    system_prompt="You are a helpful assistant with access to tools."
+)
+
+# Agent with memory (production-ready)
+memory = MemorySaver()
+agent = create_agent(
+    llm,
+    tools,
+    checkpointer=memory,
+    system_prompt="System instructions here"
+)
+
+# Invocation pattern
+config = {"configurable": {"thread_id": "session-1"}}
+result = agent.invoke(
+    {"messages": [{"role": "user", "content": query}]},
+    config=config
+)
+messages = result.get("messages", [])
+answer = messages[-1].content if messages else "No response"
+```
+
+### Required Imports (LangChain 1.0)
+```python
+# Agents - CORRECT
+from langchain.agents import create_agent
+
+# Prompts - MUST use langchain_core
+from langchain_core.prompts import (
+    ChatPromptTemplate,
+    PromptTemplate,
+    MessagesPlaceholder,
+    SystemMessagePromptTemplate,
+    HumanMessagePromptTemplate,
+    FewShotPromptTemplate
+)
+
+# Agents/Schema - MUST use langchain_core
+from langchain_core.agents import AgentAction, AgentFinish
+
+# Example Selectors - MUST use langchain_core
+from langchain_core.example_selectors import LengthBasedExampleSelector
+
+# Tools - Unchanged
+from langchain.tools import tool
+
+# Memory - LangGraph checkpointing
+from langgraph.checkpoint.memory import MemorySaver
+```
+
+### Agent Invocation Pattern
+```python
+# OLD (Deprecated) ❌
+result = agent_executor.invoke({"input": query})
+answer = result["output"]
+
+# NEW (LangChain 1.0) ✅
+result = agent.invoke({
+    "messages": [{"role": "user", "content": query}]
+})
+messages = result.get("messages", [])
+answer = messages[-1].content if messages else "No response"
+```
+
+## LangGraph 1.0 Standards
+
+### StateGraph Pattern
+```python
+from langgraph.graph import StateGraph, END
+from langgraph.checkpoint.memory import MemorySaver
+from typing import TypedDict, Annotated, Literal
+import operator
+
+# Type-safe state definition
+class MyState(TypedDict):
+    """State for workflow with type safety"""
+    # Simple field - last value wins
+    current_step: int
+    
+    # List field with reducer - auto-merges
+    results: Annotated[list[str], operator.add]
+    
+    # Optional fields
+    error: str | None
+
+# Build workflow
+workflow = StateGraph(MyState)
+
+# Add nodes
+workflow.add_node("step1", node_function_1)
+workflow.add_node("step2", node_function_2)
+
+# Set entry point
+workflow.set_entry_point("step1")
+
+# Add edges
+workflow.add_edge("step1", "step2")
+workflow.add_edge("step2", END)
+
+# Conditional routing
+def router(state: MyState) -> Literal["path_a", "path_b"]:
+    return "path_a" if condition else "path_b"
+
+workflow.add_conditional_edges(
+    "decision_node",
+    router,
+    {
+        "path_a": "node_a",
+        "path_b": "node_b"
+    }
+)
+
+# Compile with optional checkpointing (production)
+memory = MemorySaver()
+graph = workflow.compile(checkpointer=memory)
+
+# Run with thread_id for persistence
+config = {"configurable": {"thread_id": "task-123"}}
+result = graph.invoke(initial_state, config=config)
+```
+
+### State Reducers
+```python
+from typing import Annotated
+import operator
+
+class State(TypedDict):
+    # List aggregation - appends to list
+    items: Annotated[list[str], operator.add]
+    
+    # Last value wins
+    status: str
+    
+    # Dict merge (if needed)
+    metadata: dict[str, str]
+```
+
+## Code Formatting & Linting
+
+### Black Configuration
+```toml
+[tool.black]
+line-length = 79
+target-version = ['py311']
+include = '\.pyi?$'
+```
+
+### Flake8 Configuration
+```ini
+[flake8]
+max-line-length = 79
+exclude = .git,__pycache__,*.pyc
+ignore = E203, E266, E501, W503
+max-complexity = 10
+```
+
+### Line Length Handling
+```python
+# ❌ BAD - Line too long (92 > 79)
+return "Error: Please provide exactly two numbers separated by comma"
+
+# ✅ GOOD - Split across lines
+err_msg = (
+    "Error: Please provide exactly two numbers "
+    "separated by comma"
+)
+return err_msg
+
+# ✅ GOOD - Function parameters
+def my_function(
+    param1: str,
+    param2: int,
+    param3: list[str]
+) -> dict[str, str]:
+    """Function with properly formatted parameters."""
+    pass
+```
+
+## Error Handling
+
+### Tool Execution
+```python
+@tool
+def my_tool(input: str) -> str:
+    """Tool description."""
+    try:
+        # Tool logic
+        result = perform_operation(input)
+        return str(result)
+    except ValueError as e:
+        return f"Validation error: {str(e)}"
+    except Exception as e:
+        return f"Error: {str(e)}"
+```
+
+### Agent Error Handling
+```python
+try:
+    result = agent.invoke({"messages": [...]})
+    answer = result["messages"][-1].content
+except Exception as e:
+    logger.error(f"Agent invocation failed: {e}")
+    answer = "I encountered an error. Please try again."
+```
+
+## Testing Standards
+
+### Test Requirements
+- All code must compile without syntax errors
+- Zero linter errors (Flake8, Pyright)
+- All imports must resolve correctly
+- Test with local Ollama models before deployment
+- Include sample queries for agent testing
+
+### Test Pattern
+```python
+def test_agent():
+    """Test agent with sample queries."""
+    agent = create_agent(llm, tools)
+    
+    queries = [
+        "Test query 1",
+        "Test query 2"
+    ]
+    
+    for query in queries:
+        result = agent.invoke({
+            "messages": [{"role": "user", "content": query}]
+        })
+        assert result["messages"][-1].content
+```
+
+## Documentation Standards
+
+### Docstrings
+```python
+def my_function(param1: str, param2: int) -> dict[str, str]:
+    """
+    Brief description of function.
+    
+    Longer description explaining what the function does,
+    its purpose, and any important details.
+    
+    Args:
+        param1: Description of param1
+        param2: Description of param2
+    
+    Returns:
+        Dictionary with keys and values
+    
+    Raises:
+        ValueError: When input is invalid
+    
+    Example:
+        >>> result = my_function("test", 42)
+        >>> print(result)
+        {'key': 'value'}
+    """
+    pass
+```
+
+### Agent Documentation
+```python
+class MyAgent:
+    """
+    Agent that performs specific task.
+    
+    This agent demonstrates:
+    - Pattern 1: Description
+    - Pattern 2: Description
+    
+    LangChain 1.0 Features:
+    - Uses create_agent() for agent creation
+    - Implements checkpointing for durability
+    - Follows messages-based invocation pattern
+    """
+    pass
+```
+
+## Best Practices
+
+### 1. Import Organization
+```python
+# Standard library
+import os
+from typing import TypedDict, Annotated
+from datetime import datetime
+
+# Third-party
+from dotenv import load_dotenv
+from langchain_ollama import ChatOllama
+from langchain.agents import create_agent
+from langchain_core.prompts import ChatPromptTemplate
+from langgraph.graph import StateGraph, END
+
+# Local imports
+from .utils import helper_function
+```
+
+### 2. Environment Variables
+```python
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Use with defaults
+model = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+```
+
+### 3. Type Safety
+```python
+from typing import TypedDict, Annotated, Literal
+import operator
+
+# TypedDict for state
+class State(TypedDict):
+    field: str
+
+# Literal for routing
+def router(state: State) -> Literal["a", "b"]:
+    return "a"
+
+# Annotated for reducers
+items: Annotated[list[str], operator.add]
+```
+
+### 4. Variable Naming
+```python
+# ✅ GOOD
+tool_obj = self.tools[name]
+agent_scratchpad: list = []
+result_dict: dict[str, str] = {}
+
+# ❌ BAD - Shadowing
+tool = self.tools[name]  # Shadows imported 'tool'
+scratchpad = []  # No type hint
+```
+
+### 5. Long Lines
+```python
+# ✅ GOOD - Split long strings
+message = (
+    "This is a very long message that needs to be "
+    "split across multiple lines to comply with "
+    "PEP 8 line length requirements."
+)
+
+# ✅ GOOD - Split function calls
+result = agent.invoke(
+    {
+        "messages": [
+            {"role": "user", "content": query}
+        ]
+    },
+    config=config
+)
+```
+
+## Production Readiness Checklist
+
+- [ ] All imports use `langchain_core` (not `langchain.prompts`)
+- [ ] Agents use `create_agent()` (not `create_react_agent`)
+- [ ] Invocation uses messages format
+- [ ] Memory uses `MemorySaver` (not `ConversationBufferMemory`)
+- [ ] All lines ≤ 79 characters
+- [ ] No trailing whitespace
+- [ ] Type hints on all functions
+- [ ] No variable shadowing
+- [ ] Error handling for tool calls
+- [ ] Comprehensive docstrings
+- [ ] Zero linter errors
+- [ ] All imports resolve correctly
+- [ ] Tested with sample queries
+
+## AI Assistant Guidelines
+
+### When Writing Code
+1. **Always** use LangChain 1.0 patterns (`create_agent`, messages format)
+2. **Always** use `langchain_core` imports for prompts
+3. **Always** keep lines ≤ 79 characters
+4. **Always** add type hints
+5. **Always** check for variable shadowing
+6. **Always** remove trailing whitespace
+7. **Always** use descriptive variable names
+8. **Always** include error handling
+
+### When Reviewing Code
+1. Check for deprecated imports
+2. Verify line length compliance
+3. Ensure type safety
+4. Validate import resolution
+5. Check for PEP 8 compliance
+6. Verify LangChain/LangGraph patterns
+
+### When Suggesting Changes
+1. Prefer modern LangChain 1.0 patterns
+2. Suggest checkpointing for production agents
+3. Recommend type hints for clarity
+4. Propose error handling improvements
+5. Suggest documentation enhancements
+
+## Quick Reference
+
+### Correct Imports (Copy-Paste Ready)
+```python
+# Agents
+from langchain.agents import create_agent
+
+# Prompts (MUST use langchain_core)
+from langchain_core.prompts import (
+    ChatPromptTemplate,
+    PromptTemplate,
+    MessagesPlaceholder
+)
+
+# Agents/Schema (MUST use langchain_core)
+from langchain_core.agents import AgentAction, AgentFinish
+
+# Tools
+from langchain.tools import tool
+
+# Memory (LangGraph 1.0)
+from langgraph.checkpoint.memory import MemorySaver
+
+# LangGraph
+from langgraph.graph import StateGraph, END
+```
+
+### Agent Template (Copy-Paste Ready)
+```python
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import MemorySaver
+from langchain.tools import tool
+
+@tool
+def my_tool(query: str) -> str:
+    """Tool description."""
+    return "result"
+
+def main():
+    llm = ChatOllama(model="llama3.1:8b")
+    tools = [my_tool]
+    
+    # Optional: Enable checkpointing
+    memory = MemorySaver()
+    agent = create_agent(
+        llm,
+        tools,
+        checkpointer=memory,
+        system_prompt="You are a helpful assistant."
+    )
+    
+    # Invoke
+    result = agent.invoke({
+        "messages": [{"role": "user", "content": "query"}]
+    })
+    print(result["messages"][-1].content)
+```
+
+## Summary
+
+This project follows **enterprise-grade standards**:
+- ✅ Python 3.11+ with full type hints
+- ✅ LangChain 1.0 modern patterns
+- ✅ LangGraph 1.0 workflows with checkpointing
+- ✅ Flake8 compliance (79 char lines)
+- ✅ Black formatting standards
+- ✅ Zero linter errors
+- ✅ Production-ready code quality
+
+**All code must comply with these rules before merging.**
+

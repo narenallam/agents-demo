@@ -11,11 +11,11 @@ Target Learning: Understand hybrid search for better retrieval
 
 import os
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain.vectorstores import Chroma
-from langchain.schema import Document
+from langchain_core.documents import Document
 from langchain.retrievers import BM25Retriever, EnsembleRetriever
 from langchain.chains import RetrievalQA
+from gemini_helpers import get_gemini_llm, get_gemini_embeddings
 
 load_dotenv()
 
@@ -35,29 +35,24 @@ DOCUMENTS = [
 
 def demo_dense_retrieval():
     """Demo 1: Pure dense (vector) retrieval"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("DEMO 1: Dense Retrieval (Vector Search)")
-    print("="*80)
-    
+    print("=" * 80)
+
     documents = [Document(page_content=doc) for doc in DOCUMENTS]
-    
-    embeddings = OllamaEmbeddings(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    
+
+    embeddings = get_gemini_embeddings()
+
     vectorstore = Chroma.from_documents(
-        documents=documents,
-        embedding=embeddings,
-        collection_name="dense_only"
+        documents=documents, embedding=embeddings, collection_name="dense_only"
     )
-    
+
     query = "Tell me about transformer models"
     print(f"\nQuery: {query}")
-    
+
     results = vectorstore.similarity_search(query, k=3)
-    
+
     print("\nDense retrieval results (semantic similarity):")
     for i, doc in enumerate(results, 1):
         print(f"{i}. {doc.page_content}")
@@ -65,22 +60,22 @@ def demo_dense_retrieval():
 
 def demo_sparse_retrieval():
     """Demo 2: Pure sparse (keyword) retrieval"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("DEMO 2: Sparse Retrieval (BM25/Keyword)")
-    print("="*80)
-    
+    print("=" * 80)
+
     documents = [Document(page_content=doc) for doc in DOCUMENTS]
-    
+
     # BM25 retriever
     bm25_retriever = BM25Retriever.from_documents(documents)
     bm25_retriever.k = 3
-    
+
     query = "transformer architecture"
     print(f"\nQuery: {query}")
-    
+
     results = bm25_retriever.get_relevant_documents(query)
-    
+
     print("\nSparse retrieval results (keyword matching):")
     for i, doc in enumerate(results, 1):
         print(f"{i}. {doc.page_content}")
@@ -88,42 +83,37 @@ def demo_sparse_retrieval():
 
 def demo_hybrid_retrieval():
     """Demo 3: Hybrid retrieval (dense + sparse)"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("DEMO 3: Hybrid Retrieval (Dense + Sparse)")
-    print("="*80)
-    
+    print("=" * 80)
+
     documents = [Document(page_content=doc) for doc in DOCUMENTS]
-    
+
     # Dense retriever (vector)
-    embeddings = OllamaEmbeddings(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    
+    embeddings = get_gemini_embeddings()
+
     vectorstore = Chroma.from_documents(
-        documents=documents,
-        embedding=embeddings,
-        collection_name="hybrid_dense"
+        documents=documents, embedding=embeddings, collection_name="hybrid_dense"
     )
-    
+
     dense_retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
-    
+
     # Sparse retriever (keyword)
     sparse_retriever = BM25Retriever.from_documents(documents)
     sparse_retriever.k = 3
-    
+
     # Ensemble retriever combines both
     ensemble_retriever = EnsembleRetriever(
         retrievers=[dense_retriever, sparse_retriever],
-        weights=[0.5, 0.5]  # Equal weight to both methods
+        weights=[0.5, 0.5],  # Equal weight to both methods
     )
-    
+
     query = "What is NLP?"
     print(f"\nQuery: {query}")
-    
+
     results = ensemble_retriever.get_relevant_documents(query)
-    
+
     print(f"\nHybrid retrieval results ({len(results)} documents):")
     for i, doc in enumerate(results[:5], 1):
         print(f"{i}. {doc.page_content}")
@@ -131,48 +121,42 @@ def demo_hybrid_retrieval():
 
 def demo_weighted_hybrid():
     """Demo 4: Weighted hybrid search"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("DEMO 4: Weighted Hybrid Search")
-    print("="*80)
+    print("=" * 80)
     print("Adjust weights to favor dense or sparse retrieval")
-    
+
     documents = [Document(page_content=doc) for doc in DOCUMENTS]
-    
-    embeddings = OllamaEmbeddings(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    
+
+    embeddings = get_gemini_embeddings()
+
     vectorstore = Chroma.from_documents(
-        documents=documents,
-        embedding=embeddings,
-        collection_name="weighted_hybrid"
+        documents=documents, embedding=embeddings, collection_name="weighted_hybrid"
     )
-    
+
     dense_retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
     sparse_retriever = BM25Retriever.from_documents(documents)
     sparse_retriever.k = 4
-    
+
     query = "programming language Python"
-    
+
     # Test different weight configurations
     weight_configs = [
         ([0.7, 0.3], "Favor dense (70/30)"),
         ([0.5, 0.5], "Equal weights (50/50)"),
-        ([0.3, 0.7], "Favor sparse (30/70)")
+        ([0.3, 0.7], "Favor sparse (30/70)"),
     ]
-    
+
     print(f"\nQuery: {query}\n")
-    
+
     for weights, description in weight_configs:
         ensemble = EnsembleRetriever(
-            retrievers=[dense_retriever, sparse_retriever],
-            weights=weights
+            retrievers=[dense_retriever, sparse_retriever], weights=weights
         )
-        
+
         results = ensemble.get_relevant_documents(query)
-        
+
         print(f"{description}:")
         for i, doc in enumerate(results[:2], 1):
             print(f"  {i}. {doc.page_content[:80]}...")
@@ -181,82 +165,73 @@ def demo_weighted_hybrid():
 
 def demo_hybrid_rag_qa():
     """Demo 5: Full RAG with hybrid search"""
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("DEMO 5: RAG Q&A with Hybrid Search")
-    print("="*80)
-    
+    print("=" * 80)
+
     documents = [Document(page_content=doc) for doc in DOCUMENTS]
-    
+
     # Setup retrievers
-    embeddings = OllamaEmbeddings(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    )
-    
+    embeddings = get_gemini_embeddings()
+
     vectorstore = Chroma.from_documents(
-        documents=documents,
-        embedding=embeddings,
-        collection_name="hybrid_qa"
+        documents=documents, embedding=embeddings, collection_name="hybrid_qa"
     )
-    
+
     dense_retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
     sparse_retriever = BM25Retriever.from_documents(documents)
     sparse_retriever.k = 3
-    
+
     hybrid_retriever = EnsembleRetriever(
         retrievers=[dense_retriever, sparse_retriever],
-        weights=[0.6, 0.4]  # Slightly favor semantic search
+        weights=[0.6, 0.4],  # Slightly favor semantic search
     )
-    
+
     # Create LLM
-    llm = ChatOllama(
-        model=os.getenv("OLLAMA_MODEL", "llama3.1:8b-instruct-q8_0"),
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-        temperature=0.3
-    )
-    
+    llm = get_gemini_llm(temperature=0.3, model="gemini-pro")
+
     # Create QA chain
     qa_chain = RetrievalQA.from_chain_type(
         llm=llm,
         chain_type="stuff",
         retriever=hybrid_retriever,
-        return_source_documents=True
+        return_source_documents=True,
     )
-    
+
     queries = [
         "Who created Python?",
         "What is the transformer architecture?",
-        "Explain deep learning"
+        "Explain deep learning",
     ]
-    
+
     for query in queries:
-        print(f"\n{'─'*80}")
+        print(f"\n{'─' * 80}")
         print(f"Query: {query}")
-        print("─"*80)
-        
+        print("─" * 80)
+
         result = qa_chain.invoke({"query": query})
-        
+
         print(f"\n💡 Answer: {result['result']}")
         print(f"\n📄 Retrieved {len(result['source_documents'])} sources")
 
 
 def main():
     """Main function"""
-    
-    print("="*80)
+
+    print("=" * 80)
     print("HYBRID SEARCH RAG")
-    print("="*80)
-    
+    print("=" * 80)
+
     demo_dense_retrieval()
     demo_sparse_retrieval()
     demo_hybrid_retrieval()
     demo_weighted_hybrid()
     demo_hybrid_rag_qa()
-    
-    print("\n" + "="*80)
+
+    print("\n" + "=" * 80)
     print("HYBRID SEARCH SUMMARY")
-    print("="*80)
+    print("=" * 80)
     print("""
 Dense vs Sparse Retrieval:
 
@@ -292,9 +267,8 @@ Weight Tuning:
 
 Recommended: Start with 0.6/0.4 (favor dense), then tune
     """)
-    print("="*80)
+    print("=" * 80)
 
 
 if __name__ == "__main__":
     main()
-
